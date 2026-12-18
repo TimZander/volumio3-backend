@@ -3,6 +3,7 @@
 var cacheManager = require('cache-manager');
 var memoryCache = cacheManager.caching({store: 'memory', max: 100, ttl: 0});
 var libMpd = require('./lib/mpd.js');
+var trackOrder = require('./lib/trackOrder.js');
 var libQ = require('kew');
 var libFast = require('fast.js');
 var libFsExtra = require('fs-extra');
@@ -2152,6 +2153,7 @@ ControllerMpd.prototype.explodeUri = function (uri) {
 
     self.clientMpd.sendCommand(cmd(GetAlbum, []), function (err, msg) {
       var list = [];
+      var entries = [];
       if (msg) {
         var path;
         var name;
@@ -2185,20 +2187,27 @@ ControllerMpd.prototype.explodeUri = function (uri) {
             } else {
               title = name;
             }
-            list.push({
-              uri: 'music-library/' + path,
-              service: 'mpd',
-              name: title,
-              artist: artist,
+            entries.push({
+              item: {
+                uri: 'music-library/' + path,
+                service: 'mpd',
+                name: title,
+                artist: artist,
+                album: album,
+                type: 'track',
+                tracknumber: 0,
+                albumart: albumart,
+                duration: time,
+                trackType: path.split('.').pop()
+              },
               album: album,
-              type: 'track',
-              tracknumber: 0,
-              albumart: albumart,
-              duration: time,
-              trackType: path.split('.').pop()
+              disc: self.searchFor(lines, i + 1, 'Disc:'),
+              track: self.searchFor(lines, i + 1, 'Track:'),
+              path: path
             });
           }
         }
+        list = trackOrder.sortByTrackOrder(entries);
       } else self.logger.error('Explode URI Error: ' + err);
 
       defer.resolve(list);
@@ -2259,6 +2268,7 @@ ControllerMpd.prototype.explodeUri = function (uri) {
 
     self.clientMpd.sendCommand(cmd(GetMatches, []), function (err, msg) {
       var list = [];
+      var entries = [];
       var albums = [], albumarts = [];
       if (msg) {
         var path;
@@ -2293,22 +2303,29 @@ ControllerMpd.prototype.explodeUri = function (uri) {
             }
 
             if (title !== '') {
-              list.push({
-                uri: 'music-library/' + path,
-                service: 'mpd',
-                name: title,
-                artist: artist,
+              entries.push({
+                item: {
+                  uri: 'music-library/' + path,
+                  service: 'mpd',
+                  name: title,
+                  artist: artist,
+                  album: album,
+                  type: 'track',
+                  tracknumber: 0,
+                  albumart: albumart,
+                  duration: time,
+                  trackType: path.split('.').pop()
+                },
                 album: album,
-                type: 'track',
-                tracknumber: 0,
-                albumart: albumart,
-                duration: time,
-                trackType: path.split('.').pop()
+                disc: self.searchFor(lines, i + 1, 'Disc:'),
+                track: self.searchFor(lines, i + 1, 'Track:'),
+                path: path
               });
             }
           }
         }
 
+        list = trackOrder.sortByTrackOrder(entries);
         defer.resolve(list);
       } else {
         self.logger.info(err);
@@ -2432,6 +2449,7 @@ ControllerMpd.prototype.explodeCue = function (uri, index) {
 ControllerMpd.prototype.exploderArtist = function (err, msg, defer) {
   var self = this;
   var list = [];
+  var entries = [];
   var albums = [], albumarts = [];
   if (msg) {
     var path;
@@ -2465,21 +2483,28 @@ ControllerMpd.prototype.exploderArtist = function (err, msg, defer) {
         } else {
           title = name;
         }
-        list.push({
-          uri: 'music-library/' + path,
-          service: 'mpd',
-          name: title,
-          artist: artist,
+        entries.push({
+          item: {
+            uri: 'music-library/' + path,
+            service: 'mpd',
+            name: title,
+            artist: artist,
+            album: album,
+            type: 'track',
+            tracknumber: 0,
+            albumart: albumart,
+            duration: time,
+            trackType: path.split('.').pop()
+          },
           album: album,
-          type: 'track',
-          tracknumber: 0,
-          albumart: albumart,
-          duration: time,
-          trackType: path.split('.').pop()
+          disc: self.searchFor(lines, i + 1, 'Disc:'),
+          track: self.searchFor(lines, i + 1, 'Track:'),
+          path: path
         });
       }
     }
 
+    list = trackOrder.sortByTrackOrder(entries);
     defer.resolve(list);
   } else {
     self.logger.error('Explode uri error: ' + err);
@@ -3163,6 +3188,7 @@ ControllerMpd.prototype.listAlbumSongs = function (uri, index, previous) {
     if (msg) {
       var path;
       var name;
+      var entries = [];
       var lines = msg.split('\n');
       for (var i = 0; i < lines.length; i++) {
         var line = lines[i];
@@ -3194,19 +3220,26 @@ ControllerMpd.prototype.listAlbumSongs = function (uri, index, previous) {
           } else {
             title = name;
           }
-          response.navigation.lists[0].items.push({
-            uri: 'music-library/' + path,
-            service: 'mpd',
-            title: title,
-            artist: artist,
+          entries.push({
+            item: {
+              uri: 'music-library/' + path,
+              service: 'mpd',
+              title: title,
+              artist: artist,
+              album: album,
+              type: 'song',
+              tracknumber: track,
+              duration: time,
+              trackType: trackType
+            },
             album: album,
-            type: 'song',
-            tracknumber: track,
-            duration: time,
-            trackType: trackType
+            disc: self.searchFor(lines, i + 1, 'Disc:'),
+            track: track,
+            path: path
           });
         }
       }
+      response.navigation.lists[0].items = trackOrder.sortByTrackOrder(entries);
       if (duration != undefined && duration > 0) {
         var durationminutes = Math.floor(duration / 60);
         var durationseconds = duration - (durationminutes * 60);
